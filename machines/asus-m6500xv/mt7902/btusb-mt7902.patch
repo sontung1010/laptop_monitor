@@ -1,0 +1,32 @@
+--- /home/st/src/btusb-mt7902/out/6.8.0-149-generic/orig/btusb.c	2026-12-16 14:12:35.896243756 +0700
++++ /home/st/src/btusb-mt7902/out/6.8.0-149-generic/patched/btusb.c	2026-12-16 14:12:38.747305350 +0700
+@@ -28,7 +28,7 @@
+ #include "btrtl.h"
+ #include "btmtk.h"
+ 
+-#define VERSION "0.8"
++#define VERSION "0.8-mt7902"
+ 
+ static bool disable_scofix;
+ static bool force_scofix;
+@@ -187,6 +187,20 @@
+ MODULE_DEVICE_TABLE(usb, btusb_table);
+ 
+ static const struct usb_device_id quirks_table[] = {
++	/* MediaTek MT7902 Bluetooth devices (local backport) */
++	{ USB_DEVICE(0x13d3, 0x3579), .driver_info = BTUSB_MEDIATEK |
++						     BTUSB_WIDEBAND_SPEECH |
++						     BTUSB_VALID_LE_STATES },
++	{ USB_DEVICE(0x13d3, 0x3580), .driver_info = BTUSB_MEDIATEK |
++						     BTUSB_WIDEBAND_SPEECH |
++						     BTUSB_VALID_LE_STATES },
++	{ USB_DEVICE(0x13d3, 0x3594), .driver_info = BTUSB_MEDIATEK |
++						     BTUSB_WIDEBAND_SPEECH |
++						     BTUSB_VALID_LE_STATES },
++	{ USB_DEVICE(0x13d3, 0x3596), .driver_info = BTUSB_MEDIATEK |
++						     BTUSB_WIDEBAND_SPEECH |
++						     BTUSB_VALID_LE_STATES },
++
+ 	/* CSR BlueCore devices */
+ 	{ USB_DEVICE(0x0a12, 0x0001), .driver_info = BTUSB_CSR },
+ 

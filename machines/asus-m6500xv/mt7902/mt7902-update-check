@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# mt7902-update-check - keeps an eye on the out-of-tree MT7902 wifi driver (mt7902e).
+#
+# Checks:
+#  1b. MT7902 Bluetooth: every 6.8 kernel needs the patched btusb (install-mt7902-bt.sh).
+#  1. DKMS health: every installed kernel must have mt7902e, otherwise booting it means
+#     no wifi. As root it rebuilds a missing module automatically (dkms install).
+#  2. Upstream: new commits in the driver repos (PyBack-end, hmtheboy154, morrownr/mt76).
+#  3. Kernel: an Ubuntu kernel >= 7.1 (in-tree MT7902 support) becoming available.
+#
+# Runs automatically:
+#  - after "sudo apt update"            (APT hook: full check)
+#  - after every apt install/upgrade    (APT hook: --dkms-only, catches new kernels)
+#  - daily as a user timer              (--notify: desktop notification when something changed)
+#
+# Usage: mt7902-update-check [--dkms-only] [--notify] [--all]
+#   --all  print the full status even when nothing changed
+set -u
+NAME=mt7902e
+VER=20261120
+REPOS="PyBack-end/mt7902-linux-driver hmtheboy154/mt7902 morrownr/mt76"
+DKMS_ONLY=0; NOTIFY=0; ALL=0
+for a in "$@"; do
+    case "$a" in --dkms-only) DKMS_ONLY=1 ;; --notify) NOTIFY=1 ;; --all) ALL=1 ;; esac
+done
+if [ "$(id -u)" = 0 ]; then STATE=/var/lib/mt7902-update-check
+else STATE="${XDG_CACHE_HOME:-$HOME/.cache}/mt7902-update-check"; fi
+mkdir -p "$STATE"
+
+MSGS=()
+add() { MSGS+=("$*"); }
+
+# ---------------------------------------------------------------- 1. DKMS health
+for d in /lib/modules/*/; do
+    k=$(basename "$d")
+    [ -d "$d/build" ] || continue                       # no headers = kernel being removed
+    case "$k" in 7.[1-9]*|[89].*) continue ;; esac      # >= 7.1 has the in-tree driver
+    if ! ls "$d"updates/dkms/$NAME.ko* >/dev/null 2>&1; then
+        if [ "$(id -u)" = 0 ]; then
+            if dkms install "$NAME/$VER" -k "$k" >"/var/log/mt7902-dkms-$k.log" 2>&1; then
+                add "FIXED: built $NAME for kernel $k (wifi will work when booting it)"
+            else
+                add "WARNING: building $NAME for kernel $k FAILED -> no wifi if you boot it." \
+                    "Log: /var/log/mt7902-dkms-$k.log - ask Claude to look at it."
+            fi
+        else
+            add "WARNING: kernel $k has NO $NAME driver -> no wifi if you boot it." \
+                "It is built automatically at the next 'sudo apt update', or now: sudo dkms install $NAME/$VER -k $k"
+        fi
+    elif [ "$ALL" = 1 ]; then
+        add "ok: $NAME present for kernel $k"
+    fi
+done
+
+# ---------------------------------------------------------------- 1b. MT7902 Bluetooth (patched btusb)
+BT_INST="@MT7902_DIR@/install-mt7902-bt.sh"
+if [ -x "$BT_INST" ] && ls /lib/modules/*/updates/btusb-mt7902/btusb.ko >/dev/null 2>&1; then
+    for d in /lib/modules/6.8.*/; do
+        k=$(basename "$d")
+        [ -d "$d/build" ] || continue
+        [ -e "/var/lib/mt7902-bt-skip/$k" ] && continue
+        [ -e "$d/updates/btusb-mt7902/btusb.ko" ] && { [ "$ALL" = 1 ] && add "ok: patched btusb (MT7902 Bluetooth) present for kernel $k"; continue; }
+        if [ "$(id -u)" = 0 ]; then
+            if "$BT_INST" --kernel "$k" >"/var/log/mt7902-bt-$k.log" 2>&1; then
+                add "FIXED: built patched btusb for kernel $k (Bluetooth will work when booting it)"
+            else
+                add "WARNING: patched btusb for kernel $k FAILED -> no Bluetooth if you boot it." \
+                    "Log: /var/log/mt7902-bt-$k.log - ask Claude to look at it."
+            fi
+        else
+            add "WARNING: kernel $k has no patched btusb -> no Bluetooth if you boot it. Fix: sudo $BT_INST --kernel $k"
+        fi
+    done
+fi
+
+if [ "$DKMS_ONLY" = 0 ]; then
+    # ------------------------------------------------------------ 2. upstream repos
+    for r in $REPOS; do
+        f="$STATE/$(echo "$r" | tr / _)"
+        new=$(timeout 15 git ls-remote "https://github.com/$r" HEAD 2>/dev/null | cut -f1)
+        [ -z "$new" ] && continue                        # offline: try next time
+        old=$(cat "$f" 2>/dev/null)
+        if [ -n "$old" ] && [ "$old" != "$new" ]; then
+            add "UPDATE: github.com/$r has new commits (${old:0:7} -> ${new:0:7})." \
+                "Ask Claude to review it: our build has local fixes for kernel 6.8."
+        elif [ "$ALL" = 1 ]; then
+            add "ok: github.com/$r unchanged (${new:0:7})"
+        fi
+        echo "$new" > "$f"
+    done
+
+    # ------------------------------------------------------------ 3. kernel >= 7.1
+    cand=$(apt-cache policy linux-generic-hwe-22.04 linux-generic-hwe-24.04 linux-generic 2>/dev/null |
+           awk '/Candidate:/ {print $2}' | grep -v none | sort -V | tail -1)
+    maj=${cand%%.*}; rest=${cand#*.}; min=${rest%%.*}
+    if [ -n "$cand" ] && { [ "${maj:-0}" -gt 7 ] || { [ "${maj:-0}" -eq 7 ] && [ "${min:-0}" -ge 1 ]; }; }; then
+        add "NEWS: Ubuntu offers kernel $cand (>= 7.1) with built-in MT7902 support." \
+            "Ask Claude before switching: the out-of-tree driver should then be removed."
+    elif [ "$ALL" = 1 ]; then
+        add "ok: newest Ubuntu kernel offered is ${cand:-unknown} (< 7.1, keep $NAME)"
+    fi
+fi
+
+# ---------------------------------------------------------------- report
+[ "${#MSGS[@]}" -eq 0 ] && exit 0
+echo "[mt7902-update-check]"
+for m in "${MSGS[@]}"; do echo "  $m"; done
+if [ "$NOTIFY" = 1 ] && command -v notify-send >/dev/null; then
+    printf '%s\n' "${MSGS[@]}" | grep -vq '^ok:' &&
+        notify-send -u normal -i network-wireless "MT7902 wifi driver" "$(printf '%s\n' "${MSGS[@]}" | grep -v '^ok:')"
+fi
+exit 0

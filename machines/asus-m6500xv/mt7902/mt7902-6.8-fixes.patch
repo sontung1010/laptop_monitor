@@ -1,0 +1,84 @@
+diff --git a/src/dma.c b/src/dma.c
+index 6791594..bcaceb1 100644
+--- a/src/dma.c
++++ b/src/dma.c
+@@ -8,15 +8,29 @@
+ #include "dma.h"
+ 
+ #if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 9, 0))
+-static inline void compat_init_dummy_netdev(struct net_device *dev)
++/*
++ * laptop_monitor fix 2026-12-16: before 6.9, init_dummy_netdev() memsets the whole
++ * net_device, so it must not be used as an alloc_netdev() setup callback: that wiped
++ * what alloc_netdev() had set up and free_netdev() then oopsed in dev_addr_check()
++ * on module unload. Allocate plain zeroed memory (net_device + aligned priv area, the
++ * layout netdev_priv() expects), init it as a dummy netdev and free it with kfree(),
++ * which is what pre-6.9 mt76 effectively did with its embedded dummy netdev.
++ */
++static struct net_device *compat_alloc_netdev_dummy(int sizeof_priv)
+ {
+-	init_dummy_netdev(dev);
+-}
++	struct net_device *ndev;
+ 
+-#ifndef alloc_netdev_dummy
+-#define alloc_netdev_dummy(sizeof_priv) \
+-	alloc_netdev(sizeof_priv, "dummy", NET_NAME_UNKNOWN, compat_init_dummy_netdev)
+-#endif
++	ndev = kzalloc(ALIGN(sizeof(struct net_device), NETDEV_ALIGN) + sizeof_priv,
++		       GFP_KERNEL);
++	if (!ndev)
++		return NULL;
++	init_dummy_netdev(ndev);
++	return ndev;
++}
++#define alloc_netdev_dummy(sizeof_priv) compat_alloc_netdev_dummy(sizeof_priv)
++#define mt76_free_netdev_dummy(ndev) kfree(ndev)
++#else
++#define mt76_free_netdev_dummy(ndev) free_netdev(ndev)
+ #endif
+ 
+ static struct mt76_txwi_cache *
+@@ -1090,7 +1104,7 @@ mt76_dma_init(struct mt76_dev *dev,
+ 
+ 	dev->tx_napi_dev = alloc_netdev_dummy(sizeof(struct mt76_dev *));
+ 	if (!dev->tx_napi_dev) {
+-		free_netdev(dev->napi_dev);
++		mt76_free_netdev_dummy(dev->napi_dev);
+ 		return -ENOMEM;
+ 	}
+ 	priv = netdev_priv(dev->tx_napi_dev);
+@@ -1170,7 +1184,7 @@ void mt76_dma_cleanup(struct mt76_dev *dev)
+ 
+ 	mt76_free_pending_txwi(dev);
+ 	mt76_free_pending_rxwi(dev);
+-	free_netdev(dev->napi_dev);
+-	free_netdev(dev->tx_napi_dev);
++	mt76_free_netdev_dummy(dev->napi_dev);
++	mt76_free_netdev_dummy(dev->tx_napi_dev);
+ }
+ EXPORT_SYMBOL_GPL(mt76_dma_cleanup);
+diff --git a/src/mac80211.c b/src/mac80211.c
+index e444ab0..8939d06 100644
+--- a/src/mac80211.c
++++ b/src/mac80211.c
+@@ -864,9 +864,18 @@ struct mt76_phy *mt76_vif_phy(struct ieee80211_hw *hw,
+ 	struct mt76_vif_link *mlink = (struct mt76_vif_link *)vif->drv_priv;
+ 	struct mt76_chanctx *ctx;
+ 
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 15, 0))
++	/*
++	 * laptop_monitor fix 2026-12-16: the upstream check below was only compiled in
++	 * for >= 6.15, so on older kernels this always returned NULL for mt7902
++	 * (it uses mt792x chanctx and never sets mlink->ctx) -> sta_state -EINVAL ->
++	 * "failed to insert STA entry for the AP (error -22)", no association possible.
++	 * wiphy->n_radio exists since 6.11; before that there is no multi-radio wiphy.
++	 */
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0))
+ 	if (!hw->wiphy->n_radio)
+ 		return hw->priv;
++#else
++	return hw->priv;
+ #endif
+ 
+ 	if (!mlink->ctx)

@@ -1,0 +1,5 @@
+# runtime data: per-machine, large, and contains network names / MACs / IPs
+logs/
+__pycache__/
+*.pyc
+system-report-*.md
