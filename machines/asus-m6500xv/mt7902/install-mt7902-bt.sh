@@ -14,11 +14,9 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run it with: sudo $0 $*"; exit 1; }
 
 DIR=$(cd "$(dirname "$0")" && pwd)
-REAL_USER=${SUDO_USER:-$(logname 2>/dev/null || echo root)}
-USER_HOME=$(getent passwd "$REAL_USER" | cut -d: -f6)
+REAL_USER=$(stat -c %U "$DIR")          # build as the repo owner, never as root
 FW=mediatek/BT_RAM_CODE_MT7902_1_1_hdr.bin
 FW_SHA=4f53b5e02fbd933172e18caf952bda410a877eaad00561781528cb4aff58dc38
-FW_LOCAL="$USER_HOME/src/btusb-mt7902/fw/BT_RAM_CODE_MT7902_1_1_hdr.bin"
 FW_URL="https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/$FW"
 STATE=/var/lib/mt7902-bt-laptop-monitor.fw   # exists = firmware was added by this script
 SUBDIR=updates/btusb-mt7902
@@ -58,7 +56,7 @@ if [ -f "/lib/firmware/$FW" ] || [ -f "/lib/firmware/$FW.zst" ]; then
 else
     echo "==> Installing firmware $FW"
     tmp=$(mktemp)
-    if [ -f "$FW_LOCAL" ]; then cp "$FW_LOCAL" "$tmp"; else curl -sSf --retry 3 -o "$tmp" "$FW_URL"; fi
+    curl -sSf --retry 3 -o "$tmp" "$FW_URL"
     echo "$FW_SHA  $tmp" | sha256sum -c --quiet || { rm -f "$tmp"; echo "firmware checksum mismatch, abort"; exit 1; }
     install -D -m 644 "$tmp" "/lib/firmware/$FW"; rm -f "$tmp"
     touch "$STATE"

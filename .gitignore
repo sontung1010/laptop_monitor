@@ -3,3 +3,4 @@ logs/
 __pycache__/
 *.pyc
 system-report-*.md
+build/

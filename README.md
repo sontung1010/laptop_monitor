@@ -31,6 +31,8 @@ Remove the monitor: `systemctl --user disable --now laptop-monitor`.
 
 `machines/<model>/` holds fixes that only make sense on that hardware.
 `install.sh` detects the devices and points to them.
+Driver sources and build caches they download go to `build/` (git-ignored, safe to delete:
+the scripts fetch everything again when needed).
 
 ### `machines/asus-m6500xv/` (ASUS Vivobook Pro 15 M6500XV: Ryzen + RTX 4060, MediaTek MT7902)
 

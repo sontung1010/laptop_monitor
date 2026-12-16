@@ -8,7 +8,7 @@
 # Source: github.com/PyBack-end/mt7902-linux-driver, pinned to commit 551f05c (2026-11-20),
 # reviewed 2026-12-16: mainline mt76 + MediaTek's MT7902 patches (the same code that went
 # into Linux 7.1), built as one self-contained module, no network access.
-# If the source is not in ~/src/mt7902/ yet, this script clones it and applies
+# If the source is not in <repo>/build/mt7902-driver yet, this script clones it and applies
 # mt7902-6.8-fixes.patch (next to this script), which fixes two bugs on kernels < 6.15:
 #  - mt76_vif_phy() returned NULL, so every association failed with
 #    "failed to insert STA entry for the AP (error -22)"
@@ -22,9 +22,9 @@ set -eu
 [ "$(id -u)" = 0 ] || { echo "Run it with: sudo $0 $*"; exit 1; }
 
 DIR=$(cd "$(dirname "$0")" && pwd)
-REAL_USER=${SUDO_USER:-$(logname 2>/dev/null || echo root)}
-USER_HOME=$(getent passwd "$REAL_USER" | cut -d: -f6)
-SRC="$USER_HOME/src/mt7902/PyBack-end_mt7902-linux-driver"
+REPO=$(cd "$DIR/../../.." && pwd)
+REAL_USER=$(stat -c %U "$REPO")          # build as the repo owner, never as root
+SRC="$REPO/build/mt7902-driver"
 REPO_URL=https://github.com/PyBack-end/mt7902-linux-driver
 REPO_COMMIT=551f05c66184d7de9d321e7e33015531e4c5adc3
 PATCH="$DIR/mt7902-6.8-fixes.patch"

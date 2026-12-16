@@ -20,8 +20,7 @@ set -euo pipefail
 export LC_ALL=C
 
 K="${1:-$(uname -r)}"
-if [ "$(id -u)" = 0 ]; then REAL_USER="${SUDO_USER:-root}"; else REAL_USER="$(id -un)"; fi
-BASE="$(getent passwd "$REAL_USER" | cut -d: -f6)/src/btusb-mt7902"
+BASE="$(cd "$(dirname "$0")/../../.." && pwd)/build/btusb-mt7902"   # <repo>/build, git-ignored
 CACHE="$BASE/cache"
 OUT="$BASE/out"
 FILES="btusb.c btmtk.c btmtk.h btintel.h btbcm.h btrtl.h"
@@ -91,7 +90,9 @@ log "verifying source against installed modules"
 build "$W/orig" btusb btmtk
 for m in btusb btmtk; do
     a=$(modinfo -F srcversion "$W/orig/$m.ko")
-    b=$(modinfo -k "$K" -F srcversion "$m")
+    # compare with the in-tree file, not "modinfo $m" (that may resolve to our patched updates/ copy)
+    f="$INTREE/$m.ko"; [ -e "$f" ] || f="$f.zst"
+    b=$(modinfo -F srcversion "$f")
     [ "$a" = "$b" ] || die "$m srcversion mismatch ($a vs installed $b) - source is not what Ubuntu shipped"
 done
 log "srcversion matches (btusb + btmtk)"
