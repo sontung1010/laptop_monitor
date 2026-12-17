@@ -23,9 +23,35 @@ it prints for machine-specific fixes.
 | `fix-wifi.sh` | Run when wifi stops working. Diagnoses (radio, association, router, Internet, DNS), reconnects to the best saved network, logs to `logs/wifi-incidents/`. `--check` = diagnose only. |
 | `system-report.sh` | `sudo ./system-report.sh` writes a complete hardware/driver/OS report to `~/system-report-<time>.md` (private IDs redacted by default). Useful to hand to Claude on a new machine. |
 | `disable-touchpad-middle-click.sh` | Turns off touchpad middle click (X11 / xinput). |
+| `tidy-home-dirs.sh` | GNOME: removes Desktop, Documents, Music, Public, Templates from `$HOME` (XDG dirs set to `$HOME`, not recreated at login, hidden in Files). Pictures + Videos become `~/Media`, and screenshots / screen recordings are saved directly in it. Moves existing Pictures/Videos files to `~/Media`, never deletes a folder that has files. `--restore` = Ubuntu defaults. See below. |
 
 Logs: `journalctl --user -u laptop-monitor`, data in `logs/`.
 Remove the monitor: `systemctl --user disable --now laptop-monitor`.
+
+## Home folder layout (`tidy-home-dirs.sh`)
+
+After running it and logging out/in, `$HOME` keeps only `Downloads` and `Media` among the
+default folders, and the Files sidebar shows just those two.
+
+| XDG dir | Value | Effect |
+|---|---|---|
+| Desktop, Documents, Music, Public, Templates | `$HOME` | "disabled": apps asking for them get `$HOME` |
+| Pictures, Videos | `$HOME/Media` | screenshots, screen recordings, app defaults |
+| Downloads | unchanged | |
+
+What it changes: `~/.config/user-dirs.dirs` (backup `.bak`), `~/.config/user-dirs.conf`
+(`enabled=False`, so `xdg-user-dirs-update` does not recreate folders at login),
+Files bookmarks in `~/.config/gtk-3.0/bookmarks` (backup `.bak`), `~/.hidden`, and it
+disables the Desktop Icons extension (`ding`), which would otherwise put all of `$HOME`
+on the desktop.
+
+Why `~/Media` contains `Screenshots -> .` and `Screencasts -> .`: GNOME Shell always
+saves screenshots to `<Pictures>/Screenshots` and screen recordings to
+`<Videos>/Screencasts` (names translated to the session language).
+Those links point to `~/Media` itself, so files land directly in `~/Media`. They are
+hidden in Files via `~/Media/.hidden`. Do not delete them: GNOME would create real
+sub-folders again (running the script again recreates them). Tools that follow symlinks
+recursively (`find -L`, `cp -rL`, `rsync -L`) will see a loop.
 
 ## Machine-specific fixes
 

@@ -64,3 +64,12 @@ if grep -qE '^[0-9a-f:.]+ 03[0-9a-f]{2}: 10de:' <<<"$LSPCI" &&
     HINTS=1
 fi
 if [ "$HINTS" = 0 ]; then echo "  - nothing known for this hardware"; fi
+
+# ---------------------------------------------------------------- desktop hints
+if [ -n "${XDG_CURRENT_DESKTOP:-}" ] && command -v xdg-user-dir >/dev/null &&
+   [ "$(xdg-user-dir DOCUMENTS)" != "$HOME" ]; then
+    echo
+    echo "Optional: remove Desktop/Documents/Music/Public/Templates from \$HOME and save"
+    echo "pictures, screenshots and screen recordings to ~/Media:"
+    echo "    $DIR/tidy-home-dirs.sh"
+fi
