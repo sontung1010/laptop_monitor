@@ -120,7 +120,7 @@ s = s.replace('#define VERSION "0.8"', '#define VERSION "0.8-mt7902"', 1)
 open(p, 'w').write(s)
 EOF
 build "$W/patched" btusb
-diff -u "$W/orig/btusb.c" "$W/patched/btusb.c" > "$W/btusb-mt7902.patch" || true
+diff -u --label a/drivers/bluetooth/btusb.c --label b/drivers/bluetooth/btusb.c "$W/orig/btusb.c" "$W/patched/btusb.c" > "$W/btusb-mt7902.patch" || true
 modinfo -F version "$W/patched/btusb.ko" | grep -q mt7902 || die "patched module looks wrong"
 log "built OK"
 echo "$W/patched/btusb.ko"

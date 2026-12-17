@@ -1,5 +1,5 @@
---- /home/st/src/btusb-mt7902/out/6.8.0-149-generic/orig/btusb.c	2026-12-16 14:12:35.896243756 +0700
-+++ /home/st/src/btusb-mt7902/out/6.8.0-149-generic/patched/btusb.c	2026-12-16 14:12:38.747305350 +0700
+--- a/drivers/bluetooth/btusb.c
++++ b/drivers/bluetooth/btusb.c
 @@ -28,7 +28,7 @@
  #include "btrtl.h"
  #include "btmtk.h"
