@@ -14,6 +14,10 @@ cd ~/laptop_monitor
 `install.sh` is safe to run again, e.g. after moving the repo. Run any `sudo ...` command
 it prints for machine-specific fixes.
 
+Every tool also works on its own without `install.sh`: see
+[Using one tool on its own](#using-one-tool-on-its-own). All commands below are run from
+the repo folder (`cd ~/laptop_monitor`).
+
 ## Generic tools (any laptop)
 
 | Tool | What it does |
@@ -27,6 +31,92 @@ it prints for machine-specific fixes.
 
 Logs: `journalctl --user -u laptop-monitor`, data in `logs/`.
 Remove the monitor: `systemctl --user disable --now laptop-monitor`.
+
+## Using one tool on its own
+
+### Freeze monitor (`monitor.py` + `report.py`)
+
+```bash
+./install.sh                          # install as user service (auto-start at login); also prints hardware hints
+python3 monitor.py                    # or: run in the foreground only, Ctrl+C to stop
+
+journalctl --user -u laptop-monitor   # service log
+systemctl --user disable --now laptop-monitor && rm ~/.config/systemd/user/laptop-monitor.service   # remove
+```
+
+After a freeze and forced reboot (works best if the monitor was running before):
+
+```bash
+./report.py                 # most recent unclean boot: last 10 min of metrics + kernel errors
+./report.py --boots         # list boots, marked clean / UNCLEAN
+./report.py --boot -3       # a specific boot (index from --boots)
+./report.py --minutes 15    # show more time before the freeze
+```
+
+### Wifi (`fix-wifi.sh`)
+
+```bash
+./fix-wifi.sh               # diagnose + repair (no sudo)
+./fix-wifi.sh --check       # diagnose only, change nothing
+ls logs/wifi-incidents/     # one log per run
+```
+
+### System report (`system-report.sh`)
+
+```bash
+sudo ./system-report.sh               # -> ~/system-report-<time>.md, serials/MACs/IPs redacted
+sudo ./system-report.sh --no-redact   # keep private IDs
+./system-report.sh                    # without sudo: less DMI/BIOS/dmesg detail
+```
+
+### Touchpad middle click (`disable-touchpad-middle-click.sh`, X11 only)
+
+```bash
+./disable-touchpad-middle-click.sh            # disable now (until logout)
+./disable-touchpad-middle-click.sh --restore  # enable again
+```
+
+Apply it at every login:
+
+```bash
+mkdir -p ~/.config/autostart
+cat > ~/.config/autostart/disable-touchpad-middle-click.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=Disable touchpad middle click
+Exec=$PWD/disable-touchpad-middle-click.sh --delay 3
+NoDisplay=true
+EOF
+# undo: rm ~/.config/autostart/disable-touchpad-middle-click.desktop
+```
+
+### Home folders (`tidy-home-dirs.sh`, GNOME)
+
+```bash
+./tidy-home-dirs.sh             # apply (no sudo, safe to run again), then log out and back in
+./tidy-home-dirs.sh --restore   # back to Ubuntu defaults (~/Media is kept)
+nautilus -q                     # refresh the Files sidebar right away (close Files windows first)
+```
+
+### ASUS M6500XV fixes (`machines/asus-m6500xv/`)
+
+```bash
+machines/asus-m6500xv/fix-external-monitor.sh          # HDMI monitor stays black after plugging in
+
+# MT7902 wifi, kernels < 7.1 (reboot after install)
+sudo machines/asus-m6500xv/mt7902/install-mt7902.sh
+sudo machines/asus-m6500xv/mt7902/install-mt7902.sh --uninstall
+
+# MT7902 Bluetooth, Ubuntu 6.8 kernels
+sudo machines/asus-m6500xv/mt7902/install-mt7902-bt.sh
+sudo machines/asus-m6500xv/mt7902/install-mt7902-bt.sh --kernel 6.8.0-150-generic   # one kernel only
+sudo machines/asus-m6500xv/mt7902/install-mt7902-bt.sh --uninstall
+
+# Keep wifi/BT working across kernel updates (apt hook + daily check); re-run after moving the repo
+sudo machines/asus-m6500xv/mt7902/install-update-check.sh
+sudo machines/asus-m6500xv/mt7902/install-update-check.sh --uninstall
+mt7902-update-check --all     # after install: print the full status now
+```
 
 ## Home folder layout (`tidy-home-dirs.sh`)
 
