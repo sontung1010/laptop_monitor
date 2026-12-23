@@ -31,8 +31,25 @@ Kept here so the lessons survive a laptop change.
 - On this laptop HDMI is wired to the NVIDIA GPU; USB-C DisplayPort outputs are on AMD.
 - In on-demand mode the HDMI monitor often stays black after hotplug (first modeset races
   with an AMD page flip). `machines/asus-m6500xv/fix-external-monitor.sh` toggles
-  "PRIME Synchronization", forcing a second modeset: works reliably.
+  "PRIME Synchronization", forcing a second modeset: worked for the Samsung Odyssey G5
+  (2560x1440) on 2026-12-14 and 2026-12-15.
+- 2026-12-18, a 4K TV (3840x2160 30 Hz picked by default): detected, but the re-init did
+  not help. A real modeset to 1920x1080 60 Hz brought the picture up -> added `--safe`,
+  `--mode WxH [--rate HZ]` and `--list` to the script. Xorg log still shows
+  "randr: falling back to unsynchronized pixmap sharing" (the underlying amdgpu DDX issue).
 - Alternatives: USB-C -> DP cable (NVIDIA not involved), or the modesetting DDX for AMD.
+- 2026-12-18, cursor/touchpad lag after resume: the G5 was on HDMI at suspend and unplugged
+  while asleep. On resume the NVIDIA X driver re-applied the old HDMI mode and never logged
+  `Setting mode "NULL"` (RandR showed the output off). The dGPU then woke every 20-60 s
+  (normally a few times a day); each runtime resume kept the Xorg main thread busy ~1.8 s ->
+  touchpad `SYN_DROPPED` and libinput "your system is too slow" (87-940 ms). Touchpad
+  reports themselves had no gaps. `xrandr --output HDMI-1-0 --off` is a no-op then, and the
+  NVIDIA output refuses `--addmode`, so it cannot be reset without the monitor.
+  Replugging the monitor and unplugging it while awake fixed it (driver logged "NULL",
+  wakes stopped); logging out also works. Prevention: `hdmi-sleep-hook.sh` turns the HDMI
+  output off before sleep (before `nvidia-suspend.service` switches VT) and restores it
+  after resume if the monitor is still there, moving its windows back with wmctrl (mutter
+  reports window positions shifted by the frame, so the hook measures the shift and corrects).
 
 ## 4. Wifi
 

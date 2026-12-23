@@ -60,7 +60,8 @@ if grep -qE '^[0-9a-f:.]+ 03[0-9a-f]{2}: 10de:' <<<"$LSPCI" &&
    grep -qE '^[0-9a-f:.]+ 03[0-9a-f]{2}: 1002:' <<<"$LSPCI"; then
     echo "  - AMD iGPU + NVIDIA dGPU (hybrid). If the laptop freezes with Xorg stuck in"
     echo "    drm_atomic_helper_wait_for_fences, use 'sudo prime-select on-demand' (see docs/history.md)."
-    echo "    External monitor black on an NVIDIA port: $DIR/machines/asus-m6500xv/fix-external-monitor.sh"
+    echo "    External monitor black on an NVIDIA port: $DIR/machines/asus-m6500xv/fix-external-monitor.sh (still black: add --safe)"
+    echo "    Cursor lag after unplugging HDMI during sleep: sudo $DIR/machines/asus-m6500xv/hdmi-sleep-hook.sh install"
     HINTS=1
 fi
 if [ "$HINTS" = 0 ]; then echo "  - nothing known for this hardware"; fi

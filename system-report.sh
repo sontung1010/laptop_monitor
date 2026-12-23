@@ -6,7 +6,8 @@
 #   sudo ./system-report.sh --no-redact   # keep serials / MACs / UUIDs / IPs / hostname
 #   ./system-report.sh                    # without sudo: works, but DMI/BIOS/dmesg/lshw parts are thinner
 #
-# Output: ~/system-report-<timestamp>.md  (path printed at the end)
+# Output: ~/system-report-<machine>-<timestamp>.md  (path printed at the end)
+#         <machine> is vendor-model from DMI, e.g. asus-m6500xv (same style as machines/)
 
 set -u
 export LC_ALL=C
@@ -18,7 +19,42 @@ REDACT=1
 REAL_USER="${SUDO_USER:-$USER}"
 REAL_HOME="$(getent passwd "$REAL_USER" | cut -d: -f6)"
 TS="$(date +%Y%m%d-%H%M%S)"
-OUT="${REAL_HOME}/system-report-${TS}.md"
+
+# Print a DMI field, or nothing if it is missing or a vendor placeholder
+dmi() {
+    local v
+    v="$(cat "/sys/class/dmi/id/$1" 2>/dev/null)"
+    shopt -s nocasematch
+    [[ "$v" =~ (o\.e\.m|^system\ |^default\ string|not\ (specified|applicable|available)|^(none|invalid|unknown|n/a)) ]] && v=""
+    shopt -u nocasematch
+    printf '%s' "$v"
+}
+
+slug() { tr '[:upper:]' '[:lower:]' <<<"$1" | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//'; }
+
+# Vendor-model slug for the file name. Uses the model, not the hostname, because
+# the hostname is private and gets redacted from the report.
+machine_name() {
+    local vendor model=""
+    vendor="$(slug "$(dmi sys_vendor)")"
+    [[ -z "$vendor" ]] && vendor="$(slug "$(dmi board_vendor)")"
+    case "$vendor" in
+        asus*)              vendor=asus;   model="$(dmi board_name)" ;;       # product_name repeats the model
+        lenovo*)            vendor=lenovo; model="$(dmi product_version)" ;;  # product_name is a code like 21CB...
+        hp|hp-*|hewlett-*)  vendor=hp ;;
+        micro-star*)        vendor=msi ;;
+        *)                  vendor="${vendor%%-*}" ;;
+    esac
+    model="$(slug "${model:-$(dmi product_name)}")"
+    [[ -z "$model" ]] && model="$(slug "$(dmi board_name)")"
+    model="${model#"$vendor"-}"
+    local name="${vendor}-${model}"
+    name="${name#-}"; name="${name%-}"
+    name="${name:0:60}"
+    printf '%s' "${name:-unknown-machine}"
+}
+
+OUT="${REAL_HOME}/system-report-$(machine_name)-${TS}.md"
 RAW="$(mktemp)"
 
 IS_ROOT=0; [[ $EUID -eq 0 ]] && IS_ROOT=1
